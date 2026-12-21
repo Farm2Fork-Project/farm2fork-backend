@@ -160,6 +160,7 @@ await step(
       token: tokens.farmer,
       body: { productName: 'Chaunsa Mangoes', category: 'fruits', unit: 'kg', qualityGrade: 'A' },
     });
+    expect(price.method === 'official_wholesale', 'official wholesale price reference missing');
     return `Rs ${price.predictedMinPrice}–${price.predictedMaxPrice}/kg (${price.method})`;
   },
   { optional: true },
@@ -171,7 +172,9 @@ await step(
     form.append('crop', 'mango');
     form.append('image', new Blob([JPEG], { type: 'image/jpeg' }), 'smoke.jpg');
     const result = await call('POST', '/ai/quality', { token: tokens.farmer, form });
-    return `grade ${result.modelGrade} @ ${Math.round(result.confidenceScore * 100)}% (${result.modelStatus} model)`;
+    expect(result.modelStatus === 'trained', 'trained quality model unavailable');
+    expect(result.needsReview && result.suggestedListingGrade === null, 'unrelated image must require review');
+    return `review requested (${result.reviewReason})`;
   },
   { optional: true },
 );
@@ -299,16 +302,31 @@ await step('Another accepts; nobody else can', async () => {
   expect(offers.length === 0, 'offers shown during a delivery in progress');
   return `shipment ${shipment.id}, earns Rs ${shipment.deliveryFee}`;
 });
-await step('Transporter delivers', async () => {
-  for (const status of ['picked_up', 'in_transit', 'delivered']) {
+await step('Transporter delivers with the buyer code', async () => {
+  for (const status of ['picked_up', 'in_transit']) {
     await call('PUT', '/shipments/transporter/location', { token: tokens.driver, body: NEAR_FARM });
     shipment = await call('PATCH', `/shipments/${shipment.id}/status`, {
       token: tokens.driver,
       body: { status, note: `smoke ${status}` },
     });
   }
+  await expectStatus(
+    call('PATCH', `/shipments/${shipment.id}/status`, {
+      token: tokens.driver,
+      body: { status: 'delivered', note: 'smoke without buyer code' },
+    }),
+    400,
+    'transporters must verify the buyer code',
+  );
+  const proofUrl = `/delivery/shipments/${shipment.id}`;
+  const { code } = await call('GET', `${proofUrl}/code`, { token: tokens.buyer });
+  expect(typeof code === 'string' && /^\d{6}$/.test(code), 'expected a six-digit buyer code');
+  shipment = await call('POST', `${proofUrl}/complete`, {
+    token: tokens.driver,
+    body: { code, note: 'smoke verified handover' },
+  });
   expect(shipment.status === 'delivered', `ended as ${shipment.status}`);
-  return 'assigned → picked_up → in_transit → delivered';
+  return 'buyer confirmed handover, shipment delivered';
 });
 
 console.log('Notifications');

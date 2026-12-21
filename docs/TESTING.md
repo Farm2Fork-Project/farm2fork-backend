@@ -15,7 +15,7 @@ instead).
 ## 1. What you need
 
 - Docker with Compose v2.24+ (for `env_file: required: false`)
-- Sibling checkouts on the `claude/stoic-dirac-oz2ola` branch:
+- Sibling checkouts at the revisions you want to rehearse:
 
   ```
   farm2fork-backend/   <- run everything from here
@@ -25,6 +25,8 @@ instead).
   farm2fork-blockchain/ (optional, for real ledger confirmation)
   ```
 
+- The validated AI export at `farm2fork-ai/models/exports/mvp-2026-10-14/best_model.pth`. If you store the verified export elsewhere, set `F2F_AI_CHECKPOINT_FILE` to its path. The file must match the config and photo reference included in the AI image.
+  Run `MODEL_CHECKPOINT=models/exports/mvp-2026-10-14/best_model.pth .venv/bin/python scripts/validate_release.py` from `farm2fork-ai` to check the default artifact.
 - The Firebase project `farm2fork-2a5b9` (sign-in for web and mobile uses
   Firebase; the API has no password login). You need:
   - an Admin SDK service-account key (Firebase console -> Project settings ->
@@ -51,7 +53,7 @@ instead).
 
 ```bash
 cd farm2fork-backend
-cp .env.example .env
+test -f .env || cp .env.example .env
 ```
 
 Edit `.env`. Only these matter for the local stack. Compose overrides the
@@ -77,8 +79,8 @@ backend-signed JWTs.
 ## 3. Start the stack
 
 ```bash
-docker compose -f docker-compose.local.yml up --build -d
-docker compose -f docker-compose.local.yml ps   # wait for mongo "healthy"
+docker compose -f docker-compose.local.yml up --build -d --wait
+docker compose -f docker-compose.local.yml ps
 ```
 
 | Service | URL |
@@ -91,6 +93,8 @@ docker compose -f docker-compose.local.yml ps   # wait for mongo "healthy"
 If port 27017 is taken, start with `MONGO_HOST_PORT=27018` and use that port
 below. If the AI image fails to download PyTorch, add
 `TORCH_INDEX_URL=https://pypi.org/simple`.
+
+Before testing a listing photo, open the AI health URL and confirm `qualityModel` is `trained` and `photoCheck` is `enabled`. Compose exposes the direct AI endpoint on loopback and the API reaches AI over the Compose network. Set `AI_SERVICE_TOKEN` in `.env` to exercise the shared-token path locally.
 
 ## 4. Seed and smoke-test
 
@@ -106,7 +110,7 @@ pnpm smoke:flow    # 22 end-to-end API checks with throwaway users
 
 The smoke flow covers the pin-less farm being refused at checkout, the
 delivery quote, transporters going online near and far, the offer push, a
-decline, an accept (and a second accept being refused), delivery,
+decline, an accept (and a second accept being refused), buyer-code delivery,
 notifications, a loan application with a document through approval, and a
 community post with a comment. A healthy stack prints
 `22 passed, 0 failed, 0 skipped`, and the trace journey reports
@@ -155,9 +159,10 @@ that quotes prices.
 1. Sign up, choose Farmer, and complete onboarding. Street/village, city,
    province **and a map pin** of the farm gate are required (the delivery fee
    is priced from it and transporters navigate to it).
-2. Create a listing. Step 1: pick a crop and run the photo quality check. The
-   result is labelled as a preview while the model is untrained. Step 2:
-   "Suggest a price" returns a rule-based range; apply it or type your own.
+2. Create a listing. Pick a crop and run the photo quality check. Confirm that
+   a review result leaves the manual grade available. "Suggest a price" can
+   show a dated wholesale reference for supported crops and units. Check the
+   source and observation date, then apply the suggestion or enter a price.
 3. My Listings shows the new item with a ledger chip ("Ledger pending" / "On ledger").
    Hide it, show it again and delete it; each action reloads from the API.
 4. Accounts created before this change see a "pickup location" prompt at the
