@@ -90,10 +90,13 @@ function literal(value: string) {
 function pageValues(query: Partial<ContentQueryDto>) {
   return { page: query.page ?? 1, limit: query.limit ?? 20 };
 }
-export function contentStatus(value: string | undefined, allowed: string[]) {
-  if (value && !allowed.includes(value))
+export function contentStatus<T extends string>(
+  value: string | undefined,
+  allowed: T[],
+) {
+  if (value && !allowed.includes(value as T))
     throw new BadRequestException('Unsupported status filter');
-  return value;
+  return value as T | undefined;
 }
 function record<T extends { _id: unknown }>(value: T) {
   const { _id, ...rest } = value;
@@ -223,12 +226,13 @@ export class AdminContentService {
 
   /** Close every open report on an item, hiding the item when asked to. */
   async resolveReports(
-    targetType: string,
+    target: string,
     id: string,
     dto: ResolveReportsDto,
     actor: RequestUser,
   ) {
-    if (!Object.values(ReportTarget).includes(targetType as ReportTarget))
+    const targetType = target as ReportTarget;
+    if (!Object.values(ReportTarget).includes(targetType))
       throw new BadRequestException('Unsupported report target');
     const targetId = objectId(id);
     const open = await this.reportModel
@@ -239,7 +243,7 @@ export class AdminContentService {
     if (dto.action === 'hide') {
       try {
         await this.visibility(
-          targetType as ReportTarget,
+          targetType,
           id,
           { hidden: true, reason: dto.reason },
           actor,
@@ -269,9 +273,9 @@ export class AdminContentService {
       actorRole: actor.role,
       action: `report.${dto.action === 'hide' ? 'actioned' : 'dismissed'}`,
       targetEntity:
-        targetType === 'post'
+        targetType === ReportTarget.Post
           ? 'Post'
-          : targetType === 'comment'
+          : targetType === ReportTarget.Comment
             ? 'Comment'
             : 'Review',
       targetId,

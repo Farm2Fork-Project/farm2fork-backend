@@ -88,6 +88,7 @@ import {
 } from '../../src/modules/order/schemas/order.schema';
 import { OrderController } from '../../src/modules/order/order.controller';
 import { OrderService } from '../../src/modules/order/order.service';
+import { OrderProvenanceService } from '../../src/modules/order/order-provenance.service';
 import {
   Payment,
   PaymentSchema,
@@ -195,6 +196,7 @@ async function main() {
         MarketplaceService,
         StorageService,
         OrderService,
+        OrderProvenanceService,
         NotificationService,
         { provide: FIREBASE_APP, useValue: null },
         TransportService,
@@ -289,7 +291,10 @@ async function main() {
           isAvailable: index === 1,
           ...(index === 1
             ? {
-                lastLocation: { type: 'Point', coordinates: [74.35, 31.52] },
+                lastLocation: {
+                  type: 'Point' as const,
+                  coordinates: [74.35, 31.52] as [number, number],
+                },
                 lastLocationAt: new Date(),
               }
             : {}),
@@ -642,8 +647,9 @@ async function main() {
       const worker = new BlockchainOutboxWorker(outbox, fabricConfig, fabric);
       for (let attempt = 0; attempt < records.length * 4; attempt++) {
         if (
-          (await outbox.countDocuments({ status: 'confirmed' })) ===
-          records.length
+          (await outbox.countDocuments({
+            status: BlockchainTxStatus.Confirmed,
+          })) === records.length
         )
           break;
         if (!(await worker.processNext()))
@@ -698,7 +704,7 @@ async function main() {
       category: 'fruits',
       price: 10,
       quantity: 3,
-      unit: 'kg',
+      unit: ProductUnit.Kg,
       status: ProductStatus.Active,
     });
     const createDraft = async () => {

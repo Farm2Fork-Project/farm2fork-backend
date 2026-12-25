@@ -3,7 +3,7 @@
 Run from `farm2fork-backend` with dependencies installed:
 
 ```sh
-pnpm exec jest --config test/jest-e2e.json --runInBand
+pnpm test:e2e --runInBand
 ```
 
 The suite starts a disposable MongoDB replica set so settlement uses real

@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model, Types } from 'mongoose';
+import { QueryFilter, Model, Types } from 'mongoose';
 import { RequestUser } from '../../common/guards/roles.guard';
 import { StorageService } from '../../infrastructure/storage/storage.service';
 import { AuditLog, AuditLogDocument } from '../admin/schemas/audit-log.schema';
@@ -260,7 +260,7 @@ export class RateListService {
 
   private async page(
     query: QueryRateListsDto,
-    filter: FilterQuery<RateListDocument>,
+    filter: QueryFilter<RateListDocument>,
   ): Promise<RateListPageDto> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;

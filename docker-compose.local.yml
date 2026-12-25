@@ -89,7 +89,17 @@ services:
       redis:
         condition: service_healthy
       ai:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/' + (process.env.API_PREFIX || 'api') + '/health').then(response => process.exit(response.ok ? 0 : 1), () => process.exit(1))"
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
     volumes:
       - .:/app
       - /app/node_modules
@@ -102,13 +112,18 @@ services:
         TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
     container_name: f2f-local-ai
     environment:
+      APP_ENV: development
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-}
     ports:
-      - '8000:8000'
+      - '127.0.0.1:8000:8000'
     volumes:
-      # Drop best_model.pth here once training finishes; until then the
-      # service runs in its labelled "untrained" preview mode.
-      - ../farm2fork-ai/models/checkpoints/grade_cond_dedup:/app/models/checkpoints/grade_cond_dedup:ro
+      # The frozen export matches the config and photo reference baked into the AI image.
+      - type: bind
+        source: ${F2F_AI_CHECKPOINT_FILE:-../farm2fork-ai/models/exports/mvp-2026-10-14/best_model.pth}
+        target: /app/models/best_model.pth
+        read_only: true
+        bind:
+          create_host_path: false
 
   web:
     build:
@@ -126,7 +141,8 @@ services:
     ports:
       - '3001:3000'
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
   # Writes queued supply-chain events to Hyperledger Fabric. Only started
   # with `--profile fabric`, after the Fabric network is up.

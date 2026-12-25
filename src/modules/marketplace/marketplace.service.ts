@@ -9,7 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import {
   Connection,
-  FilterQuery,
+  QueryFilter,
   Model,
   SortOrder as MongooseSortOrder,
   Types,
@@ -395,12 +395,12 @@ export class MarketplaceService {
     const product = await this.getOwnedOrAny(id);
     // Always derive from current config so listings created before the trace
     // origin was configured still produce a scannable, resolvable QR.
-    const qrCode = this.buildTraceUrl(product.id as string);
+    const qrCode = this.buildTraceUrl(product.id);
     const qrImageDataUri = await QRCode.toDataURL(qrCode, {
       errorCorrectionLevel: 'M',
       margin: 1,
     });
-    return { productId: product.id as string, qrCode, qrImageDataUri };
+    return { productId: product.id, qrCode, qrImageDataUri };
   }
 
   // --- internals -------------------------------------------------------------
@@ -427,8 +427,8 @@ export class MarketplaceService {
     return place || UNKNOWN_LOCATION;
   }
 
-  private buildFilter(query: QueryProductDto): FilterQuery<ProductDocument> {
-    const filter: FilterQuery<ProductDocument> = {};
+  private buildFilter(query: QueryProductDto): QueryFilter<ProductDocument> {
+    const filter: QueryFilter<ProductDocument> = {};
 
     if (query.search) {
       // Escape user input before using it in a RegExp to avoid ReDoS / injection.
@@ -453,7 +453,7 @@ export class MarketplaceService {
 
   private async search(
     query: QueryProductDto,
-    filter: FilterQuery<ProductDocument>,
+    filter: QueryFilter<ProductDocument>,
   ): Promise<ProductListResponseDto> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 10;
@@ -571,7 +571,7 @@ export class MarketplaceService {
     product: ProductDocument,
   ): Omit<ProductResponseDto, 'farmer' | 'originLedgerStatus'> {
     return {
-      id: product.id as string,
+      id: product.id,
       farmerId: product.farmerId.toHexString(),
       name: product.name,
       category: product.category,

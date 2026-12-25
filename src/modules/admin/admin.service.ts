@@ -8,7 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { Connection, FilterQuery, Model, Types } from 'mongoose';
+import { Connection, QueryFilter, Model, Types } from 'mongoose';
 import { User, UserDocument } from '../auth/schemas/user.schema';
 import {
   TransporterProfile,
@@ -239,7 +239,7 @@ export class AdminService {
   async users(query: Partial<AdminQueryDto>) {
     const page = query.page ?? 1,
       limit = query.limit ?? 20;
-    const filter: FilterQuery<UserDocument> = {};
+    const filter: QueryFilter<UserDocument> = {};
     const role = query.role;
     const status = query.status;
     const search = query.search;
@@ -387,7 +387,7 @@ export class AdminService {
   async audit(query: Partial<AdminQueryDto>) {
     const page = query.page ?? 1,
       limit = query.limit ?? 20;
-    const filter: FilterQuery<AuditLogDocument> = {};
+    const filter: QueryFilter<AuditLogDocument> = {};
     const action = query.action;
     const entity = query.entity;
     const search = query.search;

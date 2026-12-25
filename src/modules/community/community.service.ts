@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { Connection, FilterQuery, Model, Types } from 'mongoose';
+import { Connection, QueryFilter, Model, Types } from 'mongoose';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { RequestUser } from '../../common/guards/roles.guard';
 import { StorageService } from '../../infrastructure/storage/storage.service';
@@ -103,7 +103,7 @@ export class CommunityService {
   async list(query: QueryPostsDto, user: RequestUser): Promise<PostPageDto> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const filter: FilterQuery<PostDocument> = { status: PostStatus.Published };
+    const filter: QueryFilter<PostDocument> = { status: PostStatus.Published };
     if (query.tag) filter.tags = { $eq: query.tag };
     if (query.kind) filter.kind = { $eq: query.kind };
     const words = query.q?.trim();

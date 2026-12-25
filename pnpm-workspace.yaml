@@ -10,3 +10,8 @@ overrides:
   proxy-addr@<2.0.8: 2.0.8
   '@fastify/busboy@<3.2.2': 3.2.2
   uuid@>=9.0.0 <11.1.1: 11.1.1
+  cross-spawn@>=7.0.0 <7.1.2: 7.1.2
+  websocket-driver@<0.8.3: 0.8.3
+  protobufjs@>=7.0.0 <7.6.6: 7.6.6
+  semver@>=7.0.0 <7.8.6: 7.8.6
+  fast-xml-parser@>=5.0.0 <5.12.1: 5.12.1
