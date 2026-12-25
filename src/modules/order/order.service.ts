@@ -1,5 +1,9 @@
 import { User, UserDocument } from '../auth/schemas/user.schema';
-import { Payment, PaymentDocument } from '../payment/schemas/payment.schema';
+import {
+  Payment,
+  PaymentDocument,
+  PaymentStatus,
+} from '../payment/schemas/payment.schema';
 import {
   BadRequestException,
   ForbiddenException,
@@ -7,7 +11,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model, Types } from 'mongoose';
+import { QueryFilter, Model, Types } from 'mongoose';
 import { RequestUser } from '../../common/guards/roles.guard';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { SystemConfigService } from '../admin/services/system-config.service';
@@ -138,7 +142,7 @@ export class OrderService {
       .find({ _id: { $in: productIds.map((id) => new Types.ObjectId(id)) } })
       .exec();
 
-    const byId = new Map(products.map((p) => [p.id as string, p]));
+    const byId = new Map(products.map((p) => [p.id, p]));
 
     const items = dto.items.map((line) => {
       const product = byId.get(line.productId);
@@ -297,8 +301,8 @@ export class OrderService {
   private scopeFilter(
     user: RequestUser,
     query: QueryOrderDto,
-  ): FilterQuery<OrderDocument> {
-    const filter: FilterQuery<OrderDocument> = {};
+  ): QueryFilter<OrderDocument> {
+    const filter: QueryFilter<OrderDocument> = {};
     if (query.status) filter.status = query.status;
 
     switch (user.role) {
@@ -379,7 +383,7 @@ export class OrderService {
               _id: order.paymentId,
               orderId: order._id,
             })),
-            status: 'success',
+            status: PaymentStatus.Success,
             paidAt: { $type: 'date' },
           })
           .exec()
@@ -399,7 +403,7 @@ export class OrderService {
   private toResponse(order: OrderDocument): OrderResponseDto {
     return {
       canViewQr: false,
-      id: order.id as string,
+      id: order.id,
       buyerId: order.buyerId.toHexString(),
       farmerId: order.farmerId.toHexString(),
       items: order.items.map((i) => ({

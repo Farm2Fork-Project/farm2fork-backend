@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model, Types } from 'mongoose';
+import { QueryFilter, Model, Types } from 'mongoose';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { RequestUser } from '../../common/guards/roles.guard';
 import { StorageService } from '../../infrastructure/storage/storage.service';
@@ -167,7 +167,7 @@ export class LoanService {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
 
-    let filter: FilterQuery<LoanApplicationDocument> = {};
+    let filter: QueryFilter<LoanApplicationDocument> = {};
     if (query.status !== undefined) {
       if (
         typeof query.status !== 'string' ||

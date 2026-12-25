@@ -10,7 +10,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { randomUUID } from 'crypto';
-import { ClientSession, Connection, FilterQuery, Model, Types } from 'mongoose';
+import { ClientSession, Connection, QueryFilter, Model, Types } from 'mongoose';
 import {
   BlockchainReferenceModel,
   BlockchainTransaction,
@@ -233,7 +233,7 @@ export class PaymentService {
    * gateway's own reference since there is no authenticated buyer there.
    */
   private async settle(
-    filter: FilterQuery<PaymentDocument>,
+    filter: QueryFilter<PaymentDocument>,
     status: SettlementStatus,
   ): Promise<PaymentResponseDto> {
     const session = await this.connection.startSession();
@@ -512,8 +512,8 @@ export class PaymentService {
   private scopeFilter(
     user: RequestUser,
     query: QueryPaymentDto,
-  ): FilterQuery<PaymentDocument> {
-    const filter: FilterQuery<PaymentDocument> = {};
+  ): QueryFilter<PaymentDocument> {
+    const filter: QueryFilter<PaymentDocument> = {};
     if (query.status) filter.status = query.status;
     if (query.gateway) filter.gateway = query.gateway;
     if (user.role === UserRole.Buyer) {

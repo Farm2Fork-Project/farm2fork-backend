@@ -9,7 +9,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Connection, FilterQuery, Model, Types } from 'mongoose';
+import { ClientSession, Connection, QueryFilter, Model, Types } from 'mongoose';
 import { User, UserDocument } from '../auth/schemas/user.schema';
 import { UserRole } from '../../common/enums/user-role.enum';
 import {
@@ -835,7 +835,7 @@ export class TransportService {
 
   private async scopeFilter(
     user: RequestUser,
-  ): Promise<FilterQuery<ShipmentDocument>> {
+  ): Promise<QueryFilter<ShipmentDocument>> {
     if (user.role === UserRole.Admin) return {};
     if (user.role === UserRole.Transporter) {
       return { transporterId: new Types.ObjectId(user.id) };
