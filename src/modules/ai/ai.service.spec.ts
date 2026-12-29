@@ -322,6 +322,54 @@ describe('AiService', () => {
     },
   );
 
+  it.each([
+    [
+      {
+        needsReview: true,
+        reviewReason: 'crop_mismatch',
+        detectedCrop: 'rice',
+        photoProblems: ['mixed_produce', 'blurry'],
+      },
+      { detectedCrop: 'rice', photoProblems: ['blurry', 'mixed_produce'] },
+      null,
+    ],
+    // Older AI services send neither field; unknown values never fail a check.
+    [{}, { detectedCrop: null, photoProblems: [] }, 'A'],
+    [
+      { detectedCrop: 'cotton', photoProblems: ['<b>x</b>', 7, 'too_dark'] },
+      { detectedCrop: null, photoProblems: ['too_dark'] },
+      'A',
+    ],
+    [
+      { detectedCrop: 5, photoProblems: 'blurry' },
+      { detectedCrop: null, photoProblems: [] },
+      'A',
+    ],
+  ])(
+    'passes on known photo findings without letting them grade: %j',
+    async (extra, expected, grade) => {
+      fetchMock.mockResolvedValue(
+        jsonResponse(200, {
+          qualityGrade: 'A',
+          confidenceScore: 0.9,
+          probabilities: { A: 0.9, B: 0.05, C: 0.03, D: 0.02 },
+          crop: 'mango',
+          cropSupported: true,
+          lowConfidence: false,
+          modelStatus: 'trained',
+          modelVersion: 'test',
+          needsReview: false,
+          reviewReason: null,
+          photoSimilarity: 0.9,
+          ...extra,
+        }),
+      );
+      const result = await service.checkQuality(FARMER, 'mango', image());
+      expect(result).toMatchObject(expected);
+      expect(result.suggestedListingGrade).toBe(grade);
+    },
+  );
+
   it.each([null, {}, { qualityGrade: 'Z' }])(
     'rejects malformed upstream quality %j without persistence',
     async (output) => {

@@ -18,9 +18,13 @@ import { QualityGrade } from '../marketplace/schemas/product.schema';
 import { RateListService, RateReference } from '../rates/rate-list.service';
 import {
   AiStatusResponseDto,
+  DETECTED_CROPS,
+  DetectedCrop,
   GRADABLE_CROPS,
   GradableCrop,
   ModelStatus,
+  PHOTO_PROBLEMS,
+  PhotoProblem,
   PriceSuggestionRequestDto,
   PriceSuggestionResponseDto,
   QualityCheckResponseDto,
@@ -46,6 +50,8 @@ interface ServiceQuality {
   needsReview?: boolean;
   reviewReason?: ReviewReason | null;
   photoSimilarity?: number | null;
+  detectedCrop?: unknown;
+  photoProblems?: unknown;
   qualityGrade: 'A' | 'B' | 'C' | 'D';
   confidenceScore: number;
   probabilities: Record<string, number>;
@@ -169,6 +175,7 @@ export class AiService {
     return {
       predictionId: stored._id.toHexString(),
       ...review,
+      ...this.photoFindings(result),
       modelGrade: result.qualityGrade,
       suggestedListingGrade,
       confidenceScore: result.confidenceScore,
@@ -286,6 +293,24 @@ export class AiService {
       source: rate.source,
       sourceUrl: rate.sourceUrl,
     } as ServicePrice;
+  }
+
+  /**
+   * Explanations only: they never decide a grade, so an unknown value (from an
+   * older or newer AI service) is dropped instead of failing the request.
+   */
+  private photoFindings(result: ServiceQuality): {
+    detectedCrop: DetectedCrop | null;
+    photoProblems: PhotoProblem[];
+  } {
+    const problems: unknown[] = Array.isArray(result.photoProblems)
+      ? result.photoProblems
+      : [];
+    return {
+      detectedCrop:
+        DETECTED_CROPS.find((crop) => crop === result.detectedCrop) ?? null,
+      photoProblems: PHOTO_PROBLEMS.filter((code) => problems.includes(code)),
+    };
   }
 
   private invalidResponse(): never {

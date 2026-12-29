@@ -26,6 +26,22 @@ export type ReviewReason =
   | 'unsupported_crop'
   | 'untrained_model';
 
+/** Fixed codes from the optional photo check; clients translate them. */
+export const PHOTO_PROBLEMS = [
+  'blurry',
+  'too_dark',
+  'too_bright',
+  'too_far',
+  'obstructed',
+  'mixed_produce',
+  'watermark_or_graphic',
+  'low_resolution',
+] as const;
+export type PhotoProblem = (typeof PHOTO_PROBLEMS)[number];
+
+export const DETECTED_CROPS = [...GRADABLE_CROPS, 'other'] as const;
+export type DetectedCrop = (typeof DETECTED_CROPS)[number];
+
 export type ModelStatus = 'trained' | 'untrained';
 
 export class QualityCheckRequestDto {
@@ -67,6 +83,21 @@ export class QualityCheckResponseDto {
     ],
   })
   reviewReason!: ReviewReason | null;
+
+  @ApiProperty({
+    nullable: true,
+    enum: DETECTED_CROPS,
+    description:
+      'Crop the optional photo check saw; null when it is off or did not answer.',
+  })
+  detectedCrop!: DetectedCrop | null;
+
+  @ApiProperty({
+    enum: PHOTO_PROBLEMS,
+    isArray: true,
+    description: 'Photo problems to explain to the farmer; often empty.',
+  })
+  photoProblems!: PhotoProblem[];
 
   @ApiProperty({ nullable: true, type: Number })
   photoSimilarity!: number | null;
