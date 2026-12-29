@@ -4,8 +4,10 @@ import {
   PaymentDocument,
   PaymentStatus,
 } from '../payment/schemas/payment.schema';
+import { createHash } from 'node:crypto';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -36,6 +38,19 @@ import {
   OrderResponseDto,
   QueryOrderDto,
 } from './dto';
+
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{16,128}$/;
+
+/** Stable hash of what the buyer asked for, independent of key order. */
+function fingerprint({ items, shippingAddress: to }: CreateOrderDto): string {
+  const lines = items
+    .map((item) => [item.productId, item.quantity] as const)
+    .sort(([a], [b]) => a.localeCompare(b));
+  const address = [to.street, to.city, to.province, to.zip, to.lat, to.lng];
+  return createHash('sha256')
+    .update(JSON.stringify([lines, address]))
+    .digest('hex');
+}
 
 /**
  * OrderService (EP-04).
@@ -79,12 +94,31 @@ export class OrderService {
     };
   }
 
+  /**
+   * Places an order. A client that may have to retry sends the same
+   * idempotencyKey each time and gets the first order back, so a lost
+   * response never produces a second order.
+   */
   async create(
     buyerId: string,
     dto: CreateOrderDto,
+    idempotencyKey?: string,
   ): Promise<OrderResponseDto> {
+    let retry: { idempotencyKey: string; idempotencyHash: string } | undefined;
+    if (idempotencyKey !== undefined) {
+      if (!IDEMPOTENCY_KEY.test(idempotencyKey)) {
+        throw new BadRequestException(
+          'Idempotency-Key must be 16 to 128 letters, digits, "-" or "_"',
+        );
+      }
+      retry = { idempotencyKey, idempotencyHash: fingerprint(dto) };
+      // Before pricing: stock may have changed since the first attempt.
+      const first = await this.replay(buyerId, retry);
+      if (first) return first;
+    }
+
     const priced = await this.price(dto);
-    const created = await this.orderModel.create({
+    const document = {
       buyerId: new Types.ObjectId(buyerId),
       farmerId: priced.farmerId,
       items: priced.items,
@@ -97,7 +131,20 @@ export class OrderService {
       shippingAddress: dto.shippingAddress,
       pickupLocation: toGeoPoint(priced.pickup),
       status: OrderStatus.Pending,
-    });
+      ...retry,
+    };
+    let created: OrderDocument;
+    try {
+      created = await this.orderModel.create(document);
+    } catch (error) {
+      // Another request with this key saved the order first.
+      const first =
+        retry && (error as { code?: number }).code === 11000
+          ? await this.replay(buyerId, retry)
+          : undefined;
+      if (first) return first;
+      throw error;
+    }
 
     const orderLabel = `#${created._id.toHexString().slice(-6).toUpperCase()}`;
     this.notifications.notifyInBackground({
@@ -118,6 +165,27 @@ export class OrderService {
     });
 
     return this.toResponse(created);
+  }
+
+  /** The order already saved under this retry key, if there is one. */
+  private async replay(
+    buyerId: string,
+    retry: { idempotencyKey: string; idempotencyHash: string },
+  ): Promise<OrderResponseDto | undefined> {
+    const existing = await this.orderModel
+      .findOne({
+        buyerId: new Types.ObjectId(buyerId),
+        idempotencyKey: retry.idempotencyKey,
+      })
+      .select('+idempotencyHash')
+      .exec();
+    if (!existing) return undefined;
+    if (existing.idempotencyHash !== retry.idempotencyHash) {
+      throw new ConflictException(
+        'This Idempotency-Key was already used for a different order',
+      );
+    }
+    return (await this.toResponses([existing]))[0];
   }
 
   /**
@@ -284,7 +352,11 @@ export class OrderService {
           paymentStartedAt: { $exists: false },
           paymentId: { $exists: false },
         },
-        { $set: { status: OrderStatus.Cancelled } },
+        {
+          $set: { status: OrderStatus.Cancelled },
+          // A cancelled order must not be replayed to a later checkout.
+          $unset: { idempotencyKey: 1, idempotencyHash: 1 },
+        },
         { new: true },
       )
       .exec();

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   Param,
   Patch,
@@ -11,6 +12,7 @@ import {
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
+  ApiHeader,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -48,13 +50,20 @@ export class OrderController {
     description:
       'Buyer only. All items must belong to one farmer (One-Order-One-Farmer §6.1); a mixed-farmer request is rejected with 400. The platform fee is snapshotted onto the order (§6.2).',
   })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description:
+      'Send the same value when retrying one order: the first order is returned instead of a new one. Reusing it for a different request is a 409.',
+  })
   @ApiCreatedResponse({ type: OrderResponseDto })
-  @ApiErrorResponses(400, 401, 403)
+  @ApiErrorResponses(400, 401, 403, 409)
   create(
     @CurrentUser() user: RequestUser,
     @Body() dto: CreateOrderDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ): Promise<OrderResponseDto> {
-    return this.orderService.create(user.id, dto);
+    return this.orderService.create(user.id, dto, idempotencyKey);
   }
 
   @Post('quote')

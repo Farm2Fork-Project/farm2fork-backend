@@ -20,6 +20,7 @@ for field in ('commodity', 'observedOn', 'marketScope', 'source', 'sourceUrl', '
     assert price[field], f'Missing wholesale provenance: {field}'
 from datetime import date
 assert date.fromisoformat(price['observedOn']) <= date.today()
-assert price['sourceUrl'].startswith('https://')
+# The official AMIS Punjab source publishes over plain http only.
+assert price['sourceUrl'].startswith('https://') or price['sourceUrl'] == 'http://www.amis.pk'
 assert price['predictedMaxPrice'] >= price['predictedMinPrice'] > 0
 print(json.dumps({'status': 'ok', 'qualityModel': health['qualityModel'], 'priceMethod': price['method']}))

@@ -162,6 +162,14 @@ export class Order {
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Shipment' })
   shipmentId?: Types.ObjectId;
 
+  /** The buyer's retry key for this order; see OrderService.create. */
+  @Prop({ type: String, select: false })
+  idempotencyKey?: string;
+
+  /** Hash of the request the key was first used with. */
+  @Prop({ type: String, select: false })
+  idempotencyHash?: string;
+
   createdAt!: Date;
   updatedAt!: Date;
 }
@@ -173,5 +181,13 @@ OrderSchema.index({ buyerId: 1, status: 1 });
 OrderSchema.index({ farmerId: 1, status: 1 });
 // Public provenance reads find the paid orders that contain a product.
 OrderSchema.index({ 'items.productId': 1 });
+// One order per buyer and retry key, even when two retries arrive together.
+OrderSchema.index(
+  { buyerId: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+  },
+);
 // Delivery offers: paid, unclaimed orders near a transporter.
 OrderSchema.index({ pickupLocation: '2dsphere' });
