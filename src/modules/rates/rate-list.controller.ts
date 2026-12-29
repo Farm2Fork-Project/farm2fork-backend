@@ -21,9 +21,11 @@ import {
 } from '@nestjs/swagger';
 import { ApiErrorResponses } from '../../common/decorators/api-error-responses.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../../common/enums/user-role.enum';
 import type { RequestUser } from '../../common/guards/roles.guard';
+import { PublicTraceRateLimit } from '../../common/rate-limit/rate-limits';
 import { MAX_DOCUMENT_BYTES } from '../../infrastructure/storage/file-kind';
 import {
   QueryRateListsDto,
@@ -129,13 +131,13 @@ export class AdminRateListController {
 }
 
 @ApiTags('Market rates')
-@ApiBearerAuth('JWT-auth')
-@Roles(...MEMBERS)
 @Controller('rates')
 export class RateListController {
   constructor(private readonly rates: RateListService) {}
 
   @Get('latest')
+  @Public()
+  @PublicTraceRateLimit()
   @ApiOperation({
     summary:
       'Newest published rate list, for the given market when it has one. Null when none is published.',
@@ -148,6 +150,8 @@ export class RateListController {
   }
 
   @Get('markets')
+  @Public()
+  @PublicTraceRateLimit()
   @ApiOperation({ summary: 'Markets that have a published rate list' })
   @ApiOkResponse({ type: [String] })
   markets(): Promise<string[]> {
@@ -155,6 +159,8 @@ export class RateListController {
   }
 
   @Get()
+  @ApiBearerAuth('JWT-auth')
+  @Roles(...MEMBERS)
   @ApiOperation({ summary: 'Published rate lists, newest trading day first' })
   @ApiOkResponse({ type: RateListPageDto })
   list(@Query() query: QueryRateListsDto): Promise<RateListPageDto> {
@@ -162,6 +168,8 @@ export class RateListController {
   }
 
   @Get(':id')
+  @ApiBearerAuth('JWT-auth')
+  @Roles(...MEMBERS)
   @ApiOkResponse({ type: RateListDetailDto })
   @ApiErrorResponses(401, 403, 404)
   detail(@Param('id') id: string): Promise<RateListDetailDto> {
