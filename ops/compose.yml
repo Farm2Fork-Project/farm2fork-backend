@@ -79,6 +79,10 @@ services:
       # Crop-match check (CLIP ViT-B/32 weights, mounted with the model files).
       # Must exist before this release: a missing file stops the AI service.
       CROP_MATCH_WEIGHTS: ${CROP_MATCH_WEIGHTS:-/app/models/crop-match/open_clip_model.safetensors}
+      # Optional models, off unless set in backend.env (see the AI repository's docs).
+      MANGO_MODEL_DIR: ${MANGO_MODEL_DIR:-}
+      GEMINI_PHOTO_CHECK: ${GEMINI_PHOTO_CHECK:-false}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OMP_NUM_THREADS: "1"
       MKL_NUM_THREADS: "1"
     volumes:
