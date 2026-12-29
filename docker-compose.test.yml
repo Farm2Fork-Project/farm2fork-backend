@@ -1,0 +1,36 @@
+# Data services for local QA only (see run-local-qa.sh). Its own project name,
+# ports and throwaway storage, so it never touches your dev database.
+name: f2f-qa
+
+services:
+  mongo:
+    image: mongo:8.0
+    pull_policy: never
+    command: ['--replSet', 'rs0', '--bind_ip_all']
+    ports:
+      - '127.0.0.1:27117:27017'
+    tmpfs:
+      - /data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: '127.0.0.1:27017'}]}).ok }; db.hello().isWritablePrimary || quit(1)"
+      interval: 2s
+      timeout: 10s
+      retries: 45
+
+  redis:
+    image: redis:8.6.3-alpine3.23
+    pull_policy: never
+    ports:
+      - '127.0.0.1:6479:6379'
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 5s
+      retries: 30
