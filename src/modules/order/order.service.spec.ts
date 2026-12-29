@@ -2,6 +2,7 @@ import { User } from '../auth/schemas/user.schema';
 import { Payment } from '../payment/schemas/payment.schema';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -59,6 +60,7 @@ describe('OrderService', () => {
   let orderModel: {
     create: jest.Mock;
     find: jest.Mock;
+    findOne: jest.Mock;
     findById: jest.Mock;
     countDocuments: jest.Mock;
     findOneAndUpdate: jest.Mock;
@@ -95,6 +97,7 @@ describe('OrderService', () => {
     orderModel = {
       create: jest.fn(),
       find: jest.fn(),
+      findOne: jest.fn(),
       findById: jest.fn(),
       countDocuments: jest.fn(),
       findOneAndUpdate: jest.fn(),
@@ -294,6 +297,83 @@ describe('OrderService', () => {
     });
   });
 
+  describe('create — retry key', () => {
+    const KEY = 'retry-key-0123456789';
+    const request = {
+      items: [{ productId: PROD_1, quantity: 2 }],
+      shippingAddress: ADDRESS,
+    };
+
+    /** What the collection holds under the key; null until a create. */
+    let stored: Record<string, unknown> | null;
+    beforeEach(() => {
+      stored = null;
+      findProductsReturns([fakeProduct({ id: PROD_1, farmerId: FARMER_A })]);
+      orderModel.findOne.mockImplementation(() => ({
+        select: () => ({ exec: () => Promise.resolve(stored) }),
+      }));
+      orderModel.create.mockImplementation((doc: Record<string, unknown>) => {
+        stored = {
+          ...doc,
+          _id: new Types.ObjectId('6a2fe77bb77795516febc500'),
+          id: '6a2fe77bb77795516febc500',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        return Promise.resolve(stored);
+      });
+    });
+
+    it('returns the first order and notifies only once', async () => {
+      const first = await service.create(BUYER, request, KEY);
+      const again = await service.create(BUYER, request, KEY);
+
+      expect(again.id).toBe(first.id);
+      expect(orderModel.create).toHaveBeenCalledTimes(1);
+      expect(notifications.notifyInBackground).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses the same key for a different request', async () => {
+      await service.create(BUYER, request, KEY);
+      await expect(
+        service.create(
+          BUYER,
+          { ...request, items: [{ productId: PROD_1, quantity: 3 }] },
+          KEY,
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('returns the winner when two retries race', async () => {
+      orderModel.create.mockImplementationOnce(
+        (doc: Record<string, unknown>) => {
+          stored = {
+            ...doc,
+            _id: new Types.ObjectId('6a2fe77bb77795516febc501'),
+            id: '6a2fe77bb77795516febc501',
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          };
+          return Promise.reject(
+            Object.assign(new Error('dup'), { code: 11000 }),
+          );
+        },
+      );
+
+      const result = await service.create(BUYER, request, KEY);
+
+      expect(result.id).toBe('6a2fe77bb77795516febc501');
+      expect(notifications.notifyInBackground).not.toHaveBeenCalled();
+    });
+
+    it('rejects a malformed key', async () => {
+      await expect(
+        service.create(BUYER, request, 'short'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(orderModel.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('create — validation', () => {
     it('rejects a missing product', async () => {
       findProductsReturns([]); // none found
@@ -444,7 +524,10 @@ describe('OrderService', () => {
           status: OrderStatus.Pending,
           paymentStartedAt: { $exists: false },
         }),
-        { $set: { status: OrderStatus.Cancelled } },
+        {
+          $set: { status: OrderStatus.Cancelled },
+          $unset: { idempotencyKey: 1, idempotencyHash: 1 },
+        },
         { new: true },
       );
       expect(result.status).toBe(OrderStatus.Cancelled);

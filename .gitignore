@@ -35,3 +35,6 @@ serviceAccount*.json
 .pnpm-store/
 *.tsbuildinfo
 /uploads
+
+# local QA runtime files
+/.qa

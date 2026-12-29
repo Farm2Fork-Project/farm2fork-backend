@@ -46,6 +46,20 @@ function initFirebaseApp(config: ConfigService): App | null {
   }
 
   const projectId = config.get<string>('FIREBASE_PROJECT_ID');
+
+  // The Admin SDK switches to the Auth emulator by itself when this variable
+  // is set, and then accepts unsigned tokens. Never allow that in production.
+  const emulatorHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+  if (emulatorHost) {
+    if (config.get<string>('NODE_ENV') === 'production') {
+      throw new Error(
+        'FIREBASE_AUTH_EMULATOR_HOST must not be set in production',
+      );
+    }
+    logger.warn(`Using the Firebase Auth emulator at ${emulatorHost}`);
+    return initializeApp({ projectId });
+  }
+
   const credential = resolveCredential(config, logger);
 
   if (!credential) {

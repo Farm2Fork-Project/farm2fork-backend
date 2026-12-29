@@ -57,7 +57,12 @@ async function bootstrap() {
     origin: allowedOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Farm2Fork-CSRF'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Farm2Fork-CSRF',
+      'Idempotency-Key',
+    ],
   });
 
   // Global validation pipe
