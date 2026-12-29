@@ -1,0 +1,30 @@
+# Test-only settings. Nothing here is a real secret, and nothing is read from .env.
+export NODE_ENV=development
+export PORT=3102
+export API_PREFIX=api
+export DATABASE_URL='mongodb://127.0.0.1:27117/farm2fork_qa?replicaSet=rs0&directConnection=true'
+export REDIS_URL=redis://127.0.0.1:6479
+export JWT_SECRET=local-qa-only-jwt-secret
+export PAYMENT_SIMULATOR_ENABLED=true
+export SAFEPAY_ENABLED=false
+export CLOUDINARY_URL=
+export AI_SERVICE_URL=http://127.0.0.1:8101
+export AI_SERVICE_TOKEN=local-qa-only-ai-token
+export AI_SERVICE_TIMEOUT_MS=4000
+export CORS_ORIGIN=http://localhost:3101
+export WEB_APP_ORIGIN=http://localhost:3101
+export PUBLIC_TRACE_ORIGIN=http://localhost:3101
+export WEB_SESSION_COOKIE_SECURE=false
+export FIREBASE_AUTH_ENABLED=true
+export FIREBASE_PROJECT_ID=demo-farm2fork
+export FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9199
+export FIREBASE_SERVICE_ACCOUNT_JSON=
+export FIREBASE_SERVICE_ACCOUNT_PATH=
+export GOOGLE_APPLICATION_CREDENTIALS=
+export ADMIN_EMAIL_ALLOWLIST=admin@qa.farm2fork.test
+export FINANCIAL_PARTNER_EMAIL_ALLOWLIST=partner@qa.farm2fork.test
+export RATE_LIMIT_PER_MINUTE=100000
+# Lets each test file present its own client address to per-IP budgets.
+export TRUST_PROXY=loopback
+export BLOCKCHAIN_WORKER_ENABLED=false
+export FABRIC_READ_ENABLED=false
