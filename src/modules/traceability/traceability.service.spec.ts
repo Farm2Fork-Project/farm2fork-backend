@@ -18,6 +18,7 @@ import {
 } from '../marketplace/schemas/product.schema';
 import { OrderProvenanceService } from '../order/order-provenance.service';
 import { Order } from '../order/schemas/order.schema';
+import { Shipment } from '../transport/schemas/shipment.schema';
 import {
   LedgerCheckState,
   OnChainCheck,
@@ -80,6 +81,7 @@ describe('TraceabilityService', () => {
   let orderModel: { find: jest.Mock };
   let blockchainModel: { find: jest.Mock };
   let farmerProfileModel: { findOne: jest.Mock };
+  let shipmentModel: { find: jest.Mock };
   let fabric: { isAvailable: jest.Mock; findByLedgerKey: jest.Mock };
 
   beforeEach(async () => {
@@ -100,6 +102,7 @@ describe('TraceabilityService', () => {
     };
     orderModel = { find: jest.fn().mockReturnValue(query([])) };
     blockchainModel = { find: jest.fn().mockReturnValue(query([])) };
+    shipmentModel = { find: jest.fn().mockReturnValue(query([])) };
     farmerProfileModel = {
       findOne: jest.fn().mockReturnValue(
         query({
@@ -121,6 +124,7 @@ describe('TraceabilityService', () => {
         { provide: FABRIC_GATEWAY_CLIENT, useValue: fabric },
         { provide: getModelToken(Product.name), useValue: productModel },
         { provide: getModelToken(Order.name), useValue: orderModel },
+        { provide: getModelToken(Shipment.name), useValue: shipmentModel },
         {
           provide: getModelToken(BlockchainTransaction.name),
           useValue: blockchainModel,
@@ -133,6 +137,46 @@ describe('TraceabilityService', () => {
     }).compile();
 
     service = moduleRef.get(TraceabilityService);
+  });
+
+  it('shows a delivery problem and how it was resolved', async () => {
+    const at = (hour: number) =>
+      `2026-08-12T${String(hour).padStart(2, '0')}:00:00.000Z`;
+    const records = [
+      supplyChainRecord('shipment_in_transit', at(1)),
+      supplyChainRecord('shipment_issue_reported', at(2)),
+      supplyChainRecord('shipment_issue_resolved', at(3)),
+      supplyChainRecord('shipment_issue_reported', at(4)),
+      supplyChainRecord('shipment_issue_resolved', at(5)),
+    ];
+    blockchainModel.find.mockImplementation((filter: { type: string }) =>
+      query(filter.type === 'payment' ? [] : records),
+    );
+    shipmentModel.find.mockReturnValue(
+      query([{ _id: SHIPMENT_ID, issue: { resolvedAt: new Date(at(5)) } }]),
+    );
+
+    const result = await service.traceProduct(PRODUCT_ID.toHexString());
+
+    // Only the last resolution was the return; the first one carried on.
+    expect(result.events.map((event) => event.type)).toEqual([
+      TraceEventType.ShipmentInTransit,
+      TraceEventType.ShipmentIssueReported,
+      TraceEventType.ShipmentResumed,
+      TraceEventType.ShipmentIssueReported,
+      TraceEventType.ShipmentReturned,
+    ]);
+  });
+
+  it('shows a reassignment without looking shipments up', async () => {
+    blockchainModel.find.mockReturnValue(
+      query([
+        supplyChainRecord('shipment_reassigned', '2026-08-12T01:00:00.000Z'),
+      ]),
+    );
+    const result = await service.traceProduct(PRODUCT_ID.toHexString());
+    expect(result.events[0].type).toBe(TraceEventType.ShipmentReassigned);
+    expect(shipmentModel.find).not.toHaveBeenCalled();
   });
 
   it('throws NotFound for a malformed id without querying', async () => {
