@@ -19,6 +19,10 @@ import {
 } from '../marketplace/schemas/product.schema';
 import { Order, OrderDocument } from '../order/schemas/order.schema';
 import {
+  Shipment,
+  ShipmentDocument,
+} from '../transport/schemas/shipment.schema';
+import {
   FABRIC_GATEWAY_CLIENT,
   type FabricGatewayClient,
 } from '../blockchain/interfaces/fabric-gateway-client.interface';
@@ -47,6 +51,10 @@ const SUPPLY_CHAIN_EVENT_TYPES = new Set<string>([
   TraceEventType.ShipmentInTransit,
   TraceEventType.ShipmentDelivered,
   TraceEventType.ShipmentFailed,
+  TraceEventType.ShipmentIssueReported,
+  TraceEventType.ShipmentReassigned,
+  // Ledger name for both outcomes; see publicEventType.
+  'shipment_issue_resolved',
 ]);
 
 /**
@@ -79,6 +87,8 @@ export class TraceabilityService {
     @InjectModel(FarmerProfile.name)
     private readonly farmerProfileModel: Model<FarmerProfileDocument>,
     private readonly provenance: OrderProvenanceService,
+    @InjectModel(Shipment.name)
+    private readonly shipmentModel: Model<ShipmentDocument>,
   ) {}
 
   async traceProduct(productId: string): Promise<ProductTraceResponseDto> {
@@ -104,14 +114,14 @@ export class TraceabilityService {
       this.paymentRecordsFor(id),
     ]);
 
+    const supply = supplyChainRecords.filter((record) =>
+      SUPPLY_CHAIN_EVENT_TYPES.has(
+        record.payload?.supplyChain?.eventType ?? '',
+      ),
+    );
+    const returned = await this.returnRecordIds(supply);
     const events = [
-      ...supplyChainRecords
-        .filter((record) =>
-          SUPPLY_CHAIN_EVENT_TYPES.has(
-            record.payload?.supplyChain?.eventType ?? '',
-          ),
-        )
-        .map((record) => this.toSupplyChainEvent(record)),
+      ...supply.map((record) => this.toSupplyChainEvent(record, returned)),
       ...paymentRecords.map((record) => this.toPaymentEvent(record)),
     ].sort(
       (a, b) =>
@@ -190,8 +200,9 @@ export class TraceabilityService {
       ),
     );
     const records = [...supply, ...payment];
+    const returned = await this.returnRecordIds(supply);
     const events = [
-      ...supply.map((record) => this.toSupplyChainEvent(record)),
+      ...supply.map((record) => this.toSupplyChainEvent(record, returned)),
       ...payment.map((record) => this.toPaymentEvent(record)),
     ].sort(
       (a, b) =>
@@ -342,14 +353,59 @@ export class TraceabilityService {
     };
   }
 
+  /**
+   * The ledger stores one `shipment_issue_resolved` event for both outcomes, so
+   * the outcome comes from the shipment. A return ends the delivery, which
+   * means only a shipment's last resolution can be one.
+   */
+  private async returnRecordIds(
+    records: BlockchainTransactionDocument[],
+  ): Promise<Set<string>> {
+    const resolved = records.filter(
+      (record) =>
+        record.payload.supplyChain?.eventType === 'shipment_issue_resolved',
+    );
+    if (resolved.length === 0) return new Set();
+    const shipments = await this.shipmentModel
+      .find({
+        _id: { $in: resolved.map((record) => record.referenceId) },
+        'issue.resolution': 'return_to_farmer',
+      })
+      .select('issue.resolvedAt')
+      .lean()
+      .exec();
+    const returnedAt = new Map(
+      shipments.map((shipment) => [
+        String(shipment._id),
+        shipment.issue?.resolvedAt?.getTime(),
+      ]),
+    );
+    return new Set(
+      resolved
+        .filter(
+          (record) =>
+            returnedAt.has(String(record.referenceId)) &&
+            returnedAt.get(String(record.referenceId)) ===
+              record.payload.supplyChain?.timestamp?.getTime(),
+        )
+        .map((record) => record._id.toHexString()),
+    );
+  }
+
   private toSupplyChainEvent(
     record: BlockchainTransactionDocument,
+    returned: Set<string>,
   ): TraceEventDto {
     const supplyChain = record.payload.supplyChain!;
     const isShipment = supplyChain.eventType !== TraceEventType.Listed;
     return {
       id: record._id.toHexString(),
-      type: supplyChain.eventType as TraceEventType,
+      type:
+        supplyChain.eventType === 'shipment_issue_resolved'
+          ? returned.has(record._id.toHexString())
+            ? TraceEventType.ShipmentReturned
+            : TraceEventType.ShipmentResumed
+          : (supplyChain.eventType as TraceEventType),
       occurredAt: (supplyChain.timestamp ?? record.createdAt).toISOString(),
       location: supplyChain.location || undefined,
       reference: isShipment ? shortReference(record.referenceId) : undefined,

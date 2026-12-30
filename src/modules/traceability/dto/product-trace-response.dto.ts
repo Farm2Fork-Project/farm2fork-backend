@@ -14,6 +14,14 @@ export enum TraceEventType {
   ShipmentInTransit = 'shipment_in_transit',
   ShipmentDelivered = 'shipment_delivered',
   ShipmentFailed = 'shipment_failed',
+  /** The transporter reported a problem; the delivery is on hold. */
+  ShipmentIssueReported = 'shipment_issue_reported',
+  /** Another transporter took over before pickup. */
+  ShipmentReassigned = 'shipment_reassigned',
+  /** The problem was resolved and the same transporter carries on. */
+  ShipmentResumed = 'shipment_resumed',
+  /** The problem was resolved by sending the produce back to the farm. */
+  ShipmentReturned = 'shipment_returned',
 }
 
 /**

@@ -41,6 +41,7 @@ it('projects only public order snapshots and scopes listing/shipment/payment que
     {
       getSettledOrder: async () => ({ order, paidAt: new Date('2026-10-28') }),
     } as never,
+    {} as never,
   );
   const result = await service.traceOrder(String(id));
   expect(result.order.items).toEqual([
